@@ -860,73 +860,83 @@ function mostrarVideoCarrera() {
 
 </script>
 <script>
-        const TemporizadorCompartido = {
-        iniciarTemporizador: function () {
-        const tiempoObjetivo = parseInt(localStorage.getItem('horaObjetivo'), 10) || (Date.now() + 120000);
-        localStorage.setItem('horaObjetivo', tiempoObjetivo);
+const TemporizadorCompartido = {
+  intervalo: null,
+  iniciarTemporizador: function () {
+    // Limpiar cualquier intervalo previo para evitar duplicados
+    if (this.intervalo) {
+      clearInterval(this.intervalo);
+      this.intervalo = null;
+    }
 
-        function actualizar() {
-        const ahora = Date.now();
-        const restante = Math.max(0, Math.floor((tiempoObjetivo - ahora) / 1000));
-        const detalle = { segundosRestantes: restante };
+    // Guardar la hora objetivo (2 minutos desde ahora) en localStorage
+    const tiempoObjetivo = Date.now() + 120000; // 120000 ms = 2 minutos
+    localStorage.setItem('horaObjetivo', tiempoObjetivo);
 
-        // Emitir evento compartido
-        const tickEvent = new CustomEvent('tick-temporizador', { detail: detalle });
-        window.dispatchEvent(tickEvent);
+    // Función para actualizar cada segundo el tiempo restante
+    const actualizar = () => {
+      const ahora = Date.now();
+      const restante = Math.max(0, Math.floor((tiempoObjetivo - ahora) / 1000));
 
-        // Hitos especiales
-        if (restante === 90) window.dispatchEvent(new Event('hito-90s'));
-        if (restante === 0) {
+      // Actualización visual manejada con evento personalizado
+      window.dispatchEvent(new CustomEvent('tick-temporizador', { detail: { segundosRestantes: restante } }));
+
+      // Eventos especiales en determinados tiempos
+      if (restante === 90) window.dispatchEvent(new Event('hito-90s'));
+      if (restante === 15) window.dispatchEvent(new Event('hito-15s'));
+
+      // Cuando el contador llega a 0, limpiar intervalo y avisar
+      if (restante <= 0) {
+        clearInterval(this.intervalo);
+        this.intervalo = null;
+        localStorage.removeItem('horaObjetivo');
         window.dispatchEvent(new Event('hito-0s'));
-        clearInterval(intervalo);
-        }
-         }
+      }
+    };
 
-        actualizar();
-        const intervalo = setInterval(actualizar, 1000);
-       }
-        };
+    // Ejecutar inmediatamente la primera actualización para mostrar tiempo sin esperar 1 segundo
+    actualizar();
 
+    // Crear el intervalo que llamará actualizar cada segundo
+    this.intervalo = setInterval(actualizar, 1000);
+  }
+};
 
+// === Eventos globales para actualizar la interfaz ===
+window.addEventListener('hito-90s', () => {
+  document.getElementById('competidores-container').style.display = 'none';
+  document.getElementById('tabla-probabilidades-container')?.classList.add('expandir-flex');
+  document.getElementById('tabla-probabilidades')?.classList.add('expandir-flex');
+});
 
+window.addEventListener('hito-0s', () => {
+  document.getElementById('temporizador-container').style.display = 'none';
+  mostrarVideoCarrera();
 
+  const circuito = document.querySelector('.circuito-container');
+  const vehiculo = document.querySelector('.vehiculo');
 
+  if (circuito) circuito.style.opacity = 1;
+  if (vehiculo) vehiculo.style.opacity = 1;
 
-    // === Eventos globales de tiempo ===
-    window.addEventListener('hito-90s', () => {
-        document.getElementById('competidores-container').style.display = 'none';
-        document.getElementById('tabla-probabilidades-container')?.classList.add('expandir-flex');
-        document.getElementById('tabla-probabilidades')?.classList.add('expandir-flex');
-    });
+  tiempoInicio = performance.now();
+  requestAnimationFrame(animarVehiculo);
 
-    window.addEventListener('hito-0s', () => {
-        document.getElementById('temporizador-container').style.display = 'none';
-        mostrarVideoCarrera();
+  setTimeout(() => {
+    if (circuito) circuito.style.opacity = 0;
+    if (vehiculo) vehiculo.style.opacity = 0;
+  }, 2500);
+});
 
-        const circuito = document.querySelector('.circuito-container');
-        const vehiculo = document.querySelector('.vehiculo');
-
-        if (circuito) circuito.style.opacity = 1;
-        if (vehiculo) vehiculo.style.opacity = 1;
-
-        tiempoInicio = performance.now();
-        requestAnimationFrame(animarVehiculo);
-
-        setTimeout(() => {
-            if (circuito) circuito.style.opacity = 0;
-            if (vehiculo) vehiculo.style.opacity = 0;
-        }, 2500);
-    });
-    window.addEventListener('tick-temporizador', ({ detail }) => {
-        const t = detail.segundosRestantes;
-        const tiempoRestanteElement = document.getElementById('tiempo-restante');
-        if (tiempoRestanteElement) {
-            const min = String(Math.floor(t / 60)).padStart(2, '0');
-            const seg = String(t % 60).padStart(2, '0');
-            tiempoRestanteElement.textContent = `${min}:${seg}`;
-        }
-    });
-
+window.addEventListener('tick-temporizador', ({ detail }) => {
+  const t = detail.segundosRestantes;
+  const tiempoRestanteElement = document.getElementById('tiempo-restante');
+  if (tiempoRestanteElement) {
+    const min = String(Math.floor(t / 60)).padStart(2, '0');
+    const seg = String(t % 60).padStart(2, '0');
+    tiempoRestanteElement.textContent = `${min}:${seg}`;
+  }
+});
 
 
 </script>
@@ -944,19 +954,19 @@ function mostrarVideoCarrera() {
             let listaProximasCarreras = [];
             let tiempoInicio = null;
             let temporizador = null;
-            function obtenerDatosCarreras() {
-                fetch('/api/carreras/data')
-                .then(response => response.json())
-                .then(data => {
-                    let nuevasCarreras = data.proximas_carreras || [];
-                    if (!window.carreraEnCurso && nuevasCarreras.length > 0) {
-                        iniciarCarrera(nuevasCarreras[0]);
-                    }
-                    listaProximasCarreras = nuevasCarreras;
-                    renderProximasCarreras();
-                    renderCarrerasFinalizadas(data.carreras_finalizadas);
-                });
-            }
+function obtenerDatosCarreras() {
+    fetch('/api/carreras/data')
+    .then(response => response.json())
+    .then(data => {
+        let nuevasCarreras = data.proximas_carreras || [];
+        if (!window.carreraEnCurso && nuevasCarreras.length > 0) {
+            iniciarCarrera(nuevasCarreras[0]); // asigna carreraEnCurso y reinicia temporizador
+        }
+        listaProximasCarreras = nuevasCarreras;
+        renderProximasCarreras();
+        renderCarrerasFinalizadas(data.carreras_finalizadas);
+    });
+}
 
             function mostrarIdCarreraEnCurso(carreraId) {
                 const carreraIdElement = document.getElementById('carrera-en-curso-id');
@@ -1002,6 +1012,7 @@ function mostrarVideoCarrera() {
                 siguienteCarreraTituloElement.textContent = 'No hay carreras programadas.';
             }
         }
+        
             function renderCompetidores(carrera) {
             const competidoresLista = document.getElementById('competidores-lista');
             competidoresLista.innerHTML = '';
@@ -1025,9 +1036,12 @@ function mostrarVideoCarrera() {
         }
         let tiempoRestante = 120;
         function iniciarCarrera(carrera) {
-    window.carreraEnCurso = carrera;
-    // Quita la carrera actual de la lista solo aquí:
-    listaProximasCarreras = listaProximasCarreras.filter(c => c.carrera_id !== carrera.carrera_id);
+        window.carreraEnCurso = carrera;
+        localStorage.setItem('horaObjetivo', Date.now() + 120 * 1000);
+        TemporizadorCompartido.iniciarTemporizador();
+        listaProximasCarreras = listaProximasCarreras.filter(c => c.carrera_id !== carrera.carrera_id);
+        console.log("Carrera en curso:", window.carreraEnCurso?.carrera_id);
+        console.log("Temporizador iniciado");
             // Ocultar elementos visuales al inicio
             const circuito = document.querySelector('.circuito-container');
             const vehiculo = document.querySelector('.vehiculo');
@@ -1035,7 +1049,7 @@ function mostrarVideoCarrera() {
             if (vehiculo) vehiculo.style.opacity = 0;
 
             renderCompetidores(carreraEnCurso);
-            mostrarCardsConAnimacion(carrera.participantes);
+            cargarDatosCompetidores(carrera);
 
             document.getElementById('video-container').style.display = 'none';
             document.getElementById('ganadores-container').style.display = 'none';
@@ -1095,76 +1109,63 @@ function mostrarVideoCarrera() {
                     });
             }
             let carreraFinalizadaGuardada = false; // <--- Declara la variable aquí
-
-
         function mostrarGanadores() {
-            console.log('Función mostrarGanadores() llamada');
+    if (carreraFinalizadaGuardada) {
+        console.warn("⚠️ La carrera ya fue guardada, se ignora duplicado");
+        return;
+    }
+    carreraFinalizadaGuardada = true;
 
-            // Asegúrate de obtener elementos globales:
-            const videoContainer = document.getElementById('video-container');
-            const ganadoresContainer = document.getElementById('ganadores-container');
-            const ganadoresLista = document.getElementById('ganadores-lista');
+    console.log('Función mostrarGanadores() llamada');
 
-            videoContainer.style.display = 'none';
-            ganadoresContainer.style.display = 'block';
-            ganadoresLista.innerHTML = '';
+    const carrera = window.carreraEnCurso;
+    if (!carrera || !carrera.participantes) return;
 
-            // Usa la variable global correctamente
-            const carrera = window.carreraEnCurso;
+    const ganadoresOrdenados = carrera.participantes.sort(
+        (a, b) => parseInt(a.posicion_llegada) - parseInt(b.posicion_llegada)
+    );
 
-            if (carrera && carrera.participantes) {
-                const ganadoresOrdenados = carrera.participantes.sort(
-                    (a, b) => parseInt(a.posicion_llegada) - parseInt(b.posicion_llegada)
-                );
+    const primerLugar = ganadoresOrdenados[0]?.nombre || null;
+    const segundoLugar = ganadoresOrdenados[1]?.nombre || null;
+    const tercerLugar = ganadoresOrdenados[2]?.nombre || null;
 
-                const primerLugar = ganadoresOrdenados[0]?.nombre || null;
-                const segundoLugar = ganadoresOrdenados[1]?.nombre || null;
-                const tercerLugar = ganadoresOrdenados[2]?.nombre || null;
+    fetch('/api/carreras/guardar-finalizada', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+        },
+        body: JSON.stringify({
+            carrera_id: carrera.carrera_id,
+            ganador_posicion_1: primerLugar,
+            ganador_posicion_2: segundoLugar,
+            ganador_posicion_3: tercerLugar,
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        console.log("✅ Carrera guardada:", data);
 
-                fetch('/api/carreras/guardar-finalizada', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-                    },
-                    body: JSON.stringify({
-                        carrera_id: carrera.carrera_id,
-                        ganador_posicion_1: primerLugar,
-                        ganador_posicion_2: segundoLugar,
-                        ganador_posicion_3: tercerLugar,
-                    })
-                })
-                .then(response => {
-                    if (!response.ok) {
-                        if (response.status === 409) {
-                            console.log('La información de esta carrera ya ha sido guardada anteriormente.');
-                            return;
-                        }
-                        throw new Error(`Error en la petición: ${response.status}`);
-                    }
-                    return response.json();
-                })
-                .then(data => {
-                    console.log('Información de carrera finalizada guardada:', data);
-                    // Actualizar lista de carreras
-                    if (typeof obtenerDatosCarreras === 'function') {
-                        obtenerDatosCarreras();
-                    }
-                })
-                .catch(error => {
-                    console.error('Error al guardar la carrera finalizada:', error);
-                });
+        // 🔹 Refrescamos la lista de próximas carreras
+        obtenerDatosCarreras();
+
+        // 🔹 Esperamos 5 segundos mostrando ganadores y luego iniciamos la siguiente
+        setTimeout(() => {
+            document.getElementById('ganadores-container').style.display = 'none';
+            document.getElementById('temporizador-container').style.display = 'block';
+
+            if (listaProximasCarreras.length > 0) {
+                carreraFinalizadaGuardada = false; // reset para próxima carrera
+                iniciarCarrera(listaProximasCarreras[0]); // ✅ reinicia el ciclo
+            } else {
+                console.warn("No hay más carreras programadas.");
             }
-                setTimeout(() => {
-                    ganadoresContainer.style.display = 'none';
-                    videoContainer.style.display = 'none';
-                    document.getElementById('temporizador-container').style.display = 'block';
-                    // NO hagas window.carreraEnCurso = null aquí!
+        }, 5000);
+    })
+    .catch(err => console.error("Error guardando carrera:", err));
+}
 
-                    obtenerDatosCarreras(); // Y que tu lógica de backend mande la próxima carrera disponible
-                }, 5000);
 
-        }
         window.mostrarGanadores = mostrarGanadores;
             function enviarCarreraFinalizada(carreraId, ganadores) {
                 console.log('Enviando carrera finalizada para ID:', carreraId);
@@ -1383,46 +1384,34 @@ function mostrarVideoCarrera() {
         // Llama a esta función para actualizar la tabla
         actualizarTablaProbabilidades();
     </script>
-<script>
-    function cargarDatosCompetidores(carrera) {
-    if (!carrera || !carrera.participantes || carrera.participantes.length === 0) {
-        console.warn("No hay carrera o participantes válidos.");
-        return;
-    }
+    <script>
+        function cargarDatosCompetidores(carrera) {
+            if (!carrera || !carrera.participantes || carrera.participantes.length === 0) {
+                console.warn("No hay carrera o participantes válidos.");
+                return;
+            }
 
-    fetch('http://localhost:8000/competidores-random')
-        .then(res => res.json())
-        .then(datosAleatorios => {
-            carrera.participantes.forEach((participante, index) => {
-                const card = document.getElementById(`card-${participante.posicion_salida}`);
-                if (!card) return;
+            fetch('http://localhost:8000/competidores-random')
+                .then(res => res.json())
+                .then(datosAleatorios => {
+                    carrera.participantes.forEach((participante, index) => {
+                        const datos = datosAleatorios[index];
+                        if (datos) {
+                            participante.peso = datos.peso;
+                            participante.tamaño = datos.tamaño;
+                            participante.victorias = `${datos.victorias_previas}/${datos.carreras_totales}`;
+                            participante.velocidad = datos.velocidad_promedio;
+                        }
+                    });
 
-                // Nombre del participante
-                const nombreSpan = card.querySelector('.nombre');
-                if (nombreSpan) {
-                    nombreSpan.textContent = participante.nombre ?? `Galgo ${index + 1}`;
-                }
-
-                // Datos aleatorios
-                const datos = datosAleatorios[index];
-                if (datos) {
-                    const peso = card.querySelector('.peso');
-                    const tamaño = card.querySelector('.tamaño');
-                    const victorias = card.querySelector('.victorias');
-                    const velocidad = card.querySelector('.velocidad');
-
-                    if (peso) peso.textContent = `Peso: ${datos.peso} kg`;
-                    if (tamaño) tamaño.textContent = `Tamaño: ${datos.tamaño} cm`;
-                    if (victorias) victorias.textContent = `Victorias: ${datos.victorias_previas}/${datos.carreras_totales}`;
-                    if (velocidad) velocidad.textContent = `Velocidad Max: ${datos.velocidad_promedio} km/h`;
-                }
-            });
-        })
-        .catch(error => {
-            console.error("Error al cargar competidores aleatorios:", error);
-        });
-}
-</script>
+                    // ✅ Ahora sí puedes mostrar las cards con todos los datos
+                    mostrarCardsConAnimacion(carrera.participantes);
+                })
+                .catch(error => {
+                    console.error("Error al cargar competidores aleatorios:", error);
+                });
+        }
+    </script>
 
 <script>
     function mostrarCardsConAnimacion(participantes) {

@@ -368,6 +368,79 @@
 <script src="https://cdn.jsdelivr.net/npm/popper.js@1.12.9/dist/umd/popper.min.js" integrity="sha384-ApNbgh9B+Y1QKtv3Rn7W3mgPxhU9K/ScQsAP7hUibX39j7fakFPskvXusvfa0b4Q" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.0.0/dist/js/bootstrap.min.js" integrity="sha384-JZR6Spejh4U02d8jOt6vLEHfe/JQGiRRSQQxSfFWpi1MquVdAyjUar5+76PVCmYl" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+<script>
+        function renderizarApuestas() {
+            const contenedor = document.getElementById('listado-apuestas');
+            const totalDiv = document.getElementById('total-apostado');
+
+            if (apuestas.length === 0) {
+                contenedor.innerHTML = '<p class="text-muted">No hay apuestas registradas aún.</p>';
+                totalDiv.textContent = '';
+                return;
+            }
+
+            const carrera = CarreraCompartida.obtenerCarrera();
+
+            contenedor.innerHTML = apuestas.map((a, i) => `
+                <div class="alert alert-secondary py-2 px-3 mb-1">
+                    <strong>#${i + 1}</strong> - Carrera #${a.carrera_id} - ${carrera?.pista || 'N/D'} - ${carrera?.metros_pista || 'N/D'}mts<br>
+                    🏁 ${a.posicion_1} > ${a.posicion_2} - ${a.tipo} - 💰 $${a.valor}
+                </div>
+            `).join('');
+
+            // ✅ Calcular total
+            const total = apuestas.reduce((sum, a) => sum + a.valor, 0);
+            totalDiv.textContent = `Total apostado: $${total}`;
+        }
+
+
+</script>
+<script>
+    function bloquearBanca() {
+        // Deshabilita los botones de tipo de apuesta
+        document.querySelectorAll('.tipo-apuesta').forEach(btn => btn.classList.add('disabled'));
+
+        // Deshabilita los botones de selección de perros
+        document.querySelectorAll('.boton').forEach(btn => btn.classList.add('disabled'));
+
+        // Deshabilita los botones de monto y el input manual
+        document.querySelectorAll('.monto-btn').forEach(btn => btn.disabled = true);
+        document.getElementById('monto-manual').disabled = true;
+
+        // Deshabilita el botón de confirmar apuesta
+        document.getElementById('confirmar-apuesta').disabled = true;
+        }
+
+        function desbloquearBanca() {
+        document.querySelectorAll('.tipo-apuesta').forEach(btn => btn.classList.remove('disabled'));
+        document.querySelectorAll('.boton').forEach(btn => btn.classList.remove('disabled'));
+        document.querySelectorAll('.monto-btn').forEach(btn => btn.disabled = false);
+        document.getElementById('monto-manual').disabled = false;
+        document.getElementById('confirmar-apuesta').disabled = false;
+        }
+
+        // Escucha el hito de los 10 segundos
+        window.addEventListener('tick-temporizador', ({ detail }) => {
+        const t = detail.segundosRestantes;
+        document.getElementById('tiempo-restante').textContent =
+            `${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`;
+        if (t === 10) {
+            bloquearBanca();
+            mostrarMensajeBloqueo("⏳ Faltan 10 segundos para la carrera. Las apuestas están cerradas.");
+        }
+        });
+
+        window.addEventListener('hito-0s', () => {
+        apuestas = [];
+        renderizarApuestas();
+        desbloquearBanca();
+        ocultarMensajeBloqueo();
+        seleccionarTipo('', '');
+        // mostrarVideoCarrera();
+        });
+
+</script>
 <script>
 // --------------------------------------------------
 // CONFIGURACIÓN DINÁMICA DEL TEMPORIZADOR PARA BANCA
@@ -403,7 +476,6 @@ window.addEventListener('tick-temporizador', ({ detail }) => {
     tiempoRestanteElement.textContent = `${min}:${seg}`;
   }
 });
-const esBanca = document.body.getAttribute("data-vista") === "banca";
 
 function mostrarCarreraEnCurso() {
     if (!esBanca) return;
@@ -427,6 +499,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 <script>
+  let carreraFinalizadaProcesada = false;
   TemporizadorCompartido.iniciarTemporizador();
   window.addEventListener('tick-temporizador', ({ detail }) => {
     const t = detail.segundosRestantes;
@@ -454,7 +527,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Opcional: reinicia la selección de tipo de apuesta y montos
     seleccionarTipo('', '');
-    });
+
 </script>
 <script>
     window.addEventListener('DOMContentLoaded', () => {
@@ -660,33 +733,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 </script>
-<script>
-        function renderizarApuestas() {
-            const contenedor = document.getElementById('listado-apuestas');
-            const totalDiv = document.getElementById('total-apostado');
 
-            if (apuestas.length === 0) {
-                contenedor.innerHTML = '<p class="text-muted">No hay apuestas registradas aún.</p>';
-                totalDiv.textContent = '';
-                return;
-            }
-
-            const carrera = CarreraCompartida.obtenerCarrera();
-
-            contenedor.innerHTML = apuestas.map((a, i) => `
-                <div class="alert alert-secondary py-2 px-3 mb-1">
-                    <strong>#${i + 1}</strong> - Carrera #${a.carrera_id} - ${carrera?.pista || 'N/D'} - ${carrera?.metros_pista || 'N/D'}mts<br>
-                    🏁 ${a.posicion_1} > ${a.posicion_2} - ${a.tipo} - 💰 $${a.valor}
-                </div>
-            `).join('');
-
-            // ✅ Calcular total
-            const total = apuestas.reduce((sum, a) => sum + a.valor, 0);
-            totalDiv.textContent = `Total apostado: $${total}`;
-        }
-
-
-</script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const btnReiniciar = document.getElementById('reiniciar-apuestas');
@@ -701,51 +748,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 
-<script>
-    function bloquearBanca() {
-        // Deshabilita los botones de tipo de apuesta
-        document.querySelectorAll('.tipo-apuesta').forEach(btn => btn.classList.add('disabled'));
 
-        // Deshabilita los botones de selección de perros
-        document.querySelectorAll('.boton').forEach(btn => btn.classList.add('disabled'));
-
-        // Deshabilita los botones de monto y el input manual
-        document.querySelectorAll('.monto-btn').forEach(btn => btn.disabled = true);
-        document.getElementById('monto-manual').disabled = true;
-
-        // Deshabilita el botón de confirmar apuesta
-        document.getElementById('confirmar-apuesta').disabled = true;
-        }
-
-        function desbloquearBanca() {
-        document.querySelectorAll('.tipo-apuesta').forEach(btn => btn.classList.remove('disabled'));
-        document.querySelectorAll('.boton').forEach(btn => btn.classList.remove('disabled'));
-        document.querySelectorAll('.monto-btn').forEach(btn => btn.disabled = false);
-        document.getElementById('monto-manual').disabled = false;
-        document.getElementById('confirmar-apuesta').disabled = false;
-        }
-
-        // Escucha el hito de los 10 segundos
-        window.addEventListener('tick-temporizador', ({ detail }) => {
-        const t = detail.segundosRestantes;
-        document.getElementById('tiempo-restante').textContent =
-            `${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`;
-        if (t === 10) {
-            bloquearBanca();
-            mostrarMensajeBloqueo("⏳ Faltan 10 segundos para la carrera. Las apuestas están cerradas.");
-        }
-        });
-
-        window.addEventListener('hito-0s', () => {
-        apuestas = [];
-        renderizarApuestas();
-        desbloquearBanca();
-        ocultarMensajeBloqueo();
-        seleccionarTipo('', '');
-        // mostrarVideoCarrera();
-        });
-
-</script>
 
 <script>
         function mostrarMensajeBloqueo(mensaje = "⏳ Faltan 10 segundos para la carrera. Las apuestas están cerradas.") {

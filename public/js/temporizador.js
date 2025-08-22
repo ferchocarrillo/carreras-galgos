@@ -1,53 +1,93 @@
 (function (global) {
-  const TIEMPO_TOTAL = 120;              //  ⏱️ segundos
-  const HITO_OCULTAR = 15;               //  ⏱️ segundos para el hito
+  const TIEMPO_TOTAL = 120;      // segundos totales (2 minutos)
+  const HITO_OCULTAR = 15;       // ejemplo: evento especial a los 15s
+  const HITO_MOSTRAR = 90;       // ejemplo: evento especial a los 90s
   const STORAGE_KEY = 'horaObjetivo';
 
-  let intervalo;
+  let intervalo = null;
 
   function iniciarTemporizador() {
-    // si ya existe uno corriendo, no hagas nada
-    if (intervalo) return;
-
-    let horaObjetivo = localStorage.getItem(STORAGE_KEY);
-    if (!horaObjetivo) {
-      horaObjetivo = Date.now() + TIEMPO_TOTAL * 1000;
-      localStorage.setItem(STORAGE_KEY, horaObjetivo);
-    } else {
-      horaObjetivo = parseInt(horaObjetivo, 10);
+    // Evitar intervalos duplicados
+    if (intervalo) {
+      clearInterval(intervalo);
+      intervalo = null;
     }
 
-    intervalo = setInterval(() => {
-      const segundosRestantes = Math.max(
-        0,
-        Math.ceil((horaObjetivo - Date.now()) / 1000)
-      );
+    // Nueva hora objetivo (ahora + 120s)
+    const horaObjetivo = Date.now() + TIEMPO_TOTAL * 1000;
+    localStorage.setItem(STORAGE_KEY, horaObjetivo);
 
+    function actualizar() {
+      const ahora = Date.now();
+      const segundosRestantes = Math.max(0, Math.ceil((horaObjetivo - ahora) / 1000));
+
+      // Emitir tick para que otros scripts actualicen UI
       global.dispatchEvent(new CustomEvent('tick-temporizador', {
         detail: { segundosRestantes }
       }));
 
-      if (segundosRestantes === HITO_OCULTAR) {
-        global.dispatchEvent(new Event('hito-15s'));
-      }
+      // Lanzar eventos especiales
+      if (segundosRestantes === HITO_MOSTRAR) global.dispatchEvent(new Event('hito-90s'));
+      if (segundosRestantes === HITO_OCULTAR) global.dispatchEvent(new Event('hito-15s'));
 
-      if (segundosRestantes === 0) {
+      // Si llega a cero → fin del temporizador
+      if (segundosRestantes <= 0) {
         clearInterval(intervalo);
         intervalo = null;
         localStorage.removeItem(STORAGE_KEY);
         global.dispatchEvent(new Event('hito-0s'));
       }
-    }, 1000);
+    }
+
+    // Ejecutar de inmediato la primera vez
+    actualizar();
+
+    // Actualizar cada segundo
+    intervalo = setInterval(actualizar, 1000);
   }
 
-  // reinicia cuando otra pestaña cambie la meta
+  // Si otra pestaña cambia la hora objetivo → sincronizar
   window.addEventListener('storage', e => {
-    if (e.key === STORAGE_KEY) {
+    if (e.key === STORAGE_KEY && e.newValue) {
       clearInterval(intervalo);
       intervalo = null;
-      iniciarTemporizador();
+      sincronizarConHora(Number(e.newValue));
     }
   });
 
+  // Iniciar con una hora objetivo existente (ej. otra pestaña ya corriendo)
+  function sincronizarConHora(horaObjetivo) {
+    if (intervalo) {
+      clearInterval(intervalo);
+      intervalo = null;
+    }
+
+    function actualizar() {
+      const ahora = Date.now();
+      const segundosRestantes = Math.max(0, Math.ceil((horaObjetivo - ahora) / 1000));
+
+      global.dispatchEvent(new CustomEvent('tick-temporizador', {
+        detail: { segundosRestantes }
+      }));
+
+      if (segundosRestantes <= 0) {
+        clearInterval(intervalo);
+        intervalo = null;
+        localStorage.removeItem(STORAGE_KEY);
+        global.dispatchEvent(new Event('hito-0s'));
+      }
+    }
+
+    actualizar();
+    intervalo = setInterval(actualizar, 1000);
+  }
+
+  // Al cargar la página: si ya hay un temporizador en otra pestaña → seguirlo
+  const horaGuardada = localStorage.getItem(STORAGE_KEY);
+  if (horaGuardada) {
+    sincronizarConHora(Number(horaGuardada));
+  }
+
+  // Exponer API global
   global.TemporizadorCompartido = { iniciarTemporizador };
 })(window);
